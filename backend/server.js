@@ -7,7 +7,6 @@ const xml2js = require('xml2js');
 const Tesseract = require('tesseract.js');
 const sharp = require('sharp');
 const fs = require('fs');
-const sharp = require('sharp');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
