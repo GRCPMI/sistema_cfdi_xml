@@ -1,15 +1,15 @@
 // frontend/src/App.jsx
 import React, { useState, useMemo, useEffect } from 'react';
-import { 
-  Upload, FileSpreadsheet, Camera, Search, Layers, FileText, 
-  UserCheck, ShieldCheck, CheckCircle2, Edit3, Trash2, 
+import {
+  Upload, FileSpreadsheet, Camera, Search, Layers, FileText,
+  UserCheck, ShieldCheck, CheckCircle2, Edit3, Trash2,
   X, Filter, Download, Save, Calendar, Clock, ChevronRight, RotateCcw, User, FolderArchive
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 
 export default function App() {
-  // 1. Inicializar estados obteniendo los datos guardados en localStorage
+  // 1. Inicializar estados obteniendo los datos guardados en localStorage con todos los campos INE
   const [xmlRecords, setXmlRecords] = useState(() => {
     const saved = localStorage.getItem('xmlRecords');
     return saved ? JSON.parse(saved) : [];
@@ -17,7 +17,17 @@ export default function App() {
 
   const [ineData, setIneData] = useState(() => {
     const saved = localStorage.getItem('ineData');
-    return saved ? JSON.parse(saved) : { curp: '', claveElector: '', nombreBeneficiario: '' };
+    return saved ? JSON.parse(saved) : {
+      curp: '',
+      claveElector: '',
+      nombreBeneficiario: '',
+      domicilio: '',
+      fechaNacimiento: '',
+      anioRegistro: '',
+      seccion: '',
+      vigencia: '',
+      sexo: ''
+    };
   });
 
   // Lista de expedientes de INE guardados
@@ -36,7 +46,7 @@ export default function App() {
 
   // Estado para Opciones de Exportación
   const [showExportModal, setShowExportModal] = useState(false);
-  const [exportOption, setExportOption] = useState('all'); 
+  const [exportOption, setExportOption] = useState('all');
   const [minAmount, setMinAmount] = useState('');
   const [maxAmount, setMaxAmount] = useState('');
 
@@ -65,7 +75,17 @@ export default function App() {
       localStorage.removeItem('ineList');
       setXmlRecords([]);
       setIneList([]);
-      setIneData({ curp: '', claveElector: '', nombreBeneficiario: '' });
+      setIneData({
+        curp: '',
+        claveElector: '',
+        nombreBeneficiario: '',
+        domicilio: '',
+        fechaNacimiento: '',
+        anioRegistro: '',
+        seccion: '',
+        vigencia: '',
+        sexo: ''
+      });
     }
   };
 
@@ -81,7 +101,6 @@ export default function App() {
 
     try {
       for (const file of files) {
-        // Caso A: Es un paquete comprimido .ZIP
         if (file.name.toLowerCase().endsWith('.zip') || file.type === 'application/zip' || file.type === 'application/x-zip-compressed') {
           setUploadStatus(`Descomprimiendo paquete ZIP: ${file.name}...`);
           const zip = new JSZip();
@@ -89,7 +108,6 @@ export default function App() {
 
           for (const relativePath of Object.keys(unzippedContent.files)) {
             const zipEntry = unzippedContent.files[relativePath];
-            // Filtrar carpetas y seleccionar solo archivos terminados en .xml (ignorando PDFs u otros)
             if (!zipEntry.dir && relativePath.toLowerCase().endsWith('.xml')) {
               const blob = await zipEntry.async('blob');
               const cleanFileName = relativePath.split('/').pop() || 'comprobante.xml';
@@ -97,9 +115,7 @@ export default function App() {
               xmlFilesToUpload.push(xmlFile);
             }
           }
-        } 
-        // Caso B: Es un archivo individual XML (se descartan directamente los .pdf u otros formatos)
-        else if (file.name.toLowerCase().endsWith('.xml')) {
+        } else if (file.name.toLowerCase().endsWith('.xml')) {
           xmlFilesToUpload.push(file);
         }
       }
@@ -125,7 +141,6 @@ export default function App() {
 
       const result = await response.json();
       if (result.success) {
-        // Evitar duplicados por UUID o Folio
         setXmlRecords((prev) => {
           const existingUuids = new Set(prev.map(item => item.uuid));
           const newUniqueRecords = result.data.filter(item => !existingUuids.has(item.uuid) || item.uuid === 'N/A');
@@ -141,7 +156,6 @@ export default function App() {
     } finally {
       setLoadingXml(false);
       setUploadStatus('');
-      // Limpiar input file
       e.target.value = '';
     }
   };
@@ -161,13 +175,38 @@ export default function App() {
         body: formData,
       });
       const result = await response.json();
-      
+
+      // --- IMPRESIÓN EN LA CONSOLA DEL NAVEGADOR PARA AUDITORÍA ---
+      console.log("========================================");
+      console.log("🔍 RESPUESTA COMPLETA DEL BACKEND:", result);
+      if (result.success && result.ineData) {
+        console.log("📄 Texto Crudo (rawText):", result.ineData.rawText);
+        console.log("📋 Objeto INE Mapeado:", {
+          Nombre: result.ineData.nombreBeneficiario,
+          Domicilio: result.ineData.domicilio,
+          CURP: result.ineData.curp,
+          ClaveElector: result.ineData.claveElector,
+          Nacimiento: result.ineData.fechaNacimiento,
+          AnioRegistro: result.ineData.anioRegistro,
+          Seccion: result.ineData.seccion,
+          Vigencia: result.ineData.vigencia,
+          Sexo: result.ineData.sexo
+        });
+      }
+      console.log("========================================");
+
       if (result.success && result.ineData) {
         const newIne = {
           id: Date.now(),
           nombreBeneficiario: result.ineData.nombreBeneficiario || '',
+          domicilio: result.ineData.domicilio || '',
           curp: result.ineData.curp || '',
           claveElector: result.ineData.claveElector || '',
+          fechaNacimiento: result.ineData.fechaNacimiento || '',
+          anioRegistro: result.ineData.anioRegistro || '',
+          seccion: result.ineData.seccion || '',
+          vigencia: result.ineData.vigencia || '',
+          sexo: result.ineData.sexo || '',
           fechaEscaneo: new Date().toLocaleString('es-MX')
         };
 
@@ -179,9 +218,11 @@ export default function App() {
         alert('No se pudieron extraer datos de la imagen.');
       }
     } catch (err) {
+      console.error("Error de conexión:", err);
       alert('Error de conexión con el backend durante el OCR.');
     } finally {
       setLoadingIne(false);
+      e.target.value = '';
     }
   };
 
@@ -194,12 +235,18 @@ export default function App() {
     const newIne = {
       id: Date.now(),
       nombreBeneficiario: ineData.nombreBeneficiario,
+      domicilio: ineData.domicilio,
       curp: ineData.curp,
       claveElector: ineData.claveElector,
+      fechaNacimiento: ineData.fechaNacimiento,
+      anioRegistro: ineData.anioRegistro,
+      seccion: ineData.seccion,
+      vigencia: ineData.vigencia,
+      sexo: ineData.sexo,
       fechaEscaneo: new Date().toLocaleString('es-MX')
     };
     setIneList((prev) => [newIne, ...prev]);
-    alert('Beneficiario registrado en la tabla.');
+    alert('Beneficiario registrado en la tabla con todos sus campos.');
   };
 
   const handleDeleteIne = (id) => {
@@ -240,24 +287,24 @@ export default function App() {
     xmlRecords.forEach(record => {
       const dateObj = new Date(record.fechaEmision || record.fecha);
       const isValidDate = !isNaN(dateObj.getTime());
-      
-      const monthYearKey = isValidDate 
+
+      const monthYearKey = isValidDate
         ? `${dateObj.getFullYear()}-${dateObj.getMonth()}`
         : 'sin-fecha';
 
       const monthName = isValidDate
         ? dateObj.toLocaleDateString('es-MX', { month: 'long', year: 'numeric' })
         : 'Sin Fecha';
-      
+
       const formattedName = monthName.charAt(0).toUpperCase() + monthName.slice(1);
 
       if (!summary[monthYearKey]) {
-        summary[monthYearKey] = { 
+        summary[monthYearKey] = {
           key: monthYearKey,
           name: formattedName,
           year: isValidDate ? dateObj.getFullYear() : new Date().getFullYear(),
           monthIndex: isValidDate ? dateObj.getMonth() : 0,
-          count: 0, 
+          count: 0,
           total: 0,
           records: []
         };
@@ -299,7 +346,7 @@ export default function App() {
     return { daysInMonth, firstDayIndex, daysData };
   }, [selectedMonthModal]);
 
-  // Exportación a Excel
+  // Exportación a Excel incluyendo todos los campos INE
   const executeExport = () => {
     let dataToExport = [...xmlRecords];
 
@@ -309,7 +356,7 @@ export default function App() {
       dataToExport = dataToExport.filter(r => r.total >= min && r.total <= max);
     } else if (exportOption === 'filtered') {
       const term = searchTerm.toLowerCase();
-      dataToExport = xmlRecords.filter(r => 
+      dataToExport = xmlRecords.filter(r =>
         r.emisorNombre.toLowerCase().includes(term) ||
         r.concepto.toLowerCase().includes(term) ||
         r.emisorRfc.toLowerCase().includes(term)
@@ -321,34 +368,32 @@ export default function App() {
       return;
     }
 
-    const exportFormatted = dataToExport.map((item) => {
-      const listaConceptos = getConceptosLista(item);
-      const conceptosExcel = listaConceptos.length > 1
-        ? listaConceptos.map((c, idx) => `${idx + 1}. ${c.replace(/^\d+\.\s*/, '')}`).join('\n')
-        : listaConceptos[0];
-
-      return {
-        'Folio': item.folio,
-        'UUID Fiscal': item.uuid || 'N/A',
-        'Fecha Emisión Factura': item.fechaEmision || item.fecha,
-        'Fecha/Hora de Carga': item.fechaExtraccion || item.fechaCarga || 'N/A',
-        'RFC Emisor': item.emisorRfc,
-        'Nombre Emisor': item.emisorNombre,
-        'Total Conceptos': listaConceptos.length,
-        'Concepto / Justificación': conceptosExcel,
-        'Monto Subtotal ($)': item.subtotal,
-        'Monto Total ($)': item.total,
-        'CURP Beneficiario (INE)': ineData.curp || 'N/A',
-        'Clave Elector (INE)': ineData.claveElector || 'N/A',
-        'Nombre Beneficiario (INE)': ineData.nombreBeneficiario || 'N/A'
-      };
-    });
+    const exportFormatted = dataToExport.map((item) => ({
+      'Folio': item.folio,
+      'UUID Fiscal': item.uuid || 'N/A',
+      'Fecha Emisión Factura': item.fechaEmision || item.fecha,
+      'Fecha/Hora de Carga': item.fechaExtraccion || item.fechaCarga || 'N/A',
+      'RFC Emisor': item.emisorRfc,
+      'Nombre Emisor': item.emisorNombre,
+      'Concepto / Justificación': item.concepto,
+      'Monto Subtotal ($)': item.subtotal,
+      'Monto Total ($)': item.total,
+      'Nombre Beneficiario (INE)': ineData.nombreBeneficiario || 'N/A',
+      'Domicilio (INE)': ineData.domicilio || 'N/A',
+      'CURP Beneficiario (INE)': ineData.curp || 'N/A',
+      'Clave Elector (INE)': ineData.claveElector || 'N/A',
+      'Fecha Nacimiento (INE)': ineData.fechaNacimiento || 'N/A',
+      'Año Registro (INE)': ineData.anioRegistro || 'N/A',
+      'Sección (INE)': ineData.seccion || 'N/A',
+      'Vigencia (INE)': ineData.vigencia || 'N/A',
+      'Sexo (INE)': ineData.sexo || 'N/A'
+    }));
 
     const worksheet = XLSX.utils.json_to_sheet(exportFormatted);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Reporte Gastos');
     XLSX.writeFile(workbook, `Reporte_CFDI_${exportOption}_${Date.now()}.xlsx`);
-    
+
     setShowExportModal(false);
   };
 
@@ -896,7 +941,7 @@ export default function App() {
       {/* Main Content */}
       <main className="main-container">
         <div className="cards-grid">
-          
+
           {/* Carga Masiva XML & ZIP */}
           <div className="white-card">
             <div>
@@ -917,26 +962,26 @@ export default function App() {
               <span style={{ fontSize: '0.65rem', color: '#64748b', marginTop: '0.2rem' }}>
                 Permite seleccionar hasta 1,000+ comprobantes en lote
               </span>
-              <input 
-                type="file" 
-                multiple 
-                accept=".xml,.zip,application/zip,application/x-zip-compressed" 
-                onChange={handleXmlUpload} 
+              <input
+                type="file"
+                multiple
+                accept=".xml,.zip,application/zip,application/x-zip-compressed"
+                onChange={handleXmlUpload}
                 disabled={loadingXml}
-                style={{ display: 'none' }} 
+                style={{ display: 'none' }}
               />
             </label>
           </div>
 
-          {/* OCR INE */}
+          {/* OCR INE Extendido con todos los campos */}
           <div className="white-card">
             <div>
               <div className="card-header">
                 <Camera size={18} style={{ color: '#7e22ce' }} />
-                <h2 className="card-title">Escaneo de INE (OCR)</h2>
+                <h2 className="card-title">Escaneo de INE (OCR Completo)</h2>
               </div>
               <p className="card-desc">
-                Cargue la imagen para vincular los datos del beneficiario.
+                Cargue la imagen para extraer y mostrar todos los datos de la credencial.
               </p>
             </div>
 
@@ -948,33 +993,88 @@ export default function App() {
               </label>
 
               <div className="input-group">
-                <input 
-                  type="text" 
-                  placeholder="Nombre Completo Beneficiario" 
+                <input
+                  type="text"
+                  placeholder="Nombre Completo Beneficiario"
                   value={ineData.nombreBeneficiario}
-                  onChange={(e) => setIneData({...ineData, nombreBeneficiario: e.target.value})}
+                  onChange={(e) => setIneData({ ...ineData, nombreBeneficiario: e.target.value })}
                   className="input-field"
                   style={{ fontWeight: 600 }}
                 />
-                <input 
-                  type="text" 
-                  placeholder="CURP (18 Caracteres)" 
-                  value={ineData.curp}
-                  onChange={(e) => setIneData({...ineData, curp: e.target.value.toUpperCase()})}
+
+                {/* Domicilio estructurado con saltos de línea (\n) */}
+                <textarea
+                  rows="3"
+                  placeholder="Domicilio (Calle/Colonia, CP, Localidad)"
+                  value={ineData.domicilio}
+                  onChange={(e) => setIneData({ ...ineData, domicilio: e.target.value })}
                   className="input-field"
-                  style={{ fontFamily: 'monospace' }}
+                  style={{ resize: 'vertical', whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}
                 />
-                <input 
-                  type="text" 
-                  placeholder="Clave de Elector (18 Caracteres)" 
-                  value={ineData.claveElector}
-                  onChange={(e) => setIneData({...ineData, claveElector: e.target.value.toUpperCase()})}
-                  className="input-field"
-                  style={{ fontFamily: 'monospace' }}
-                />
-                <button 
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                  <input
+                    type="text"
+                    placeholder="CURP (18 Caracteres)"
+                    value={ineData.curp}
+                    onChange={(e) => setIneData({ ...ineData, curp: e.target.value.toUpperCase() })}
+                    className="input-field"
+                    style={{ fontFamily: 'monospace' }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Clave de Elector"
+                    value={ineData.claveElector}
+                    onChange={(e) => setIneData({ ...ineData, claveElector: e.target.value.toUpperCase() })}
+                    className="input-field"
+                    style={{ fontFamily: 'monospace' }}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.35rem' }}>
+                  <input
+                    type="text"
+                    placeholder="F. Nacimiento"
+                    value={ineData.fechaNacimiento}
+                    onChange={(e) => setIneData({ ...ineData, fechaNacimiento: e.target.value })}
+                    className="input-field"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Año Reg."
+                    value={ineData.anioRegistro}
+                    onChange={(e) => setIneData({ ...ineData, anioRegistro: e.target.value })}
+                    className="input-field"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Sección"
+                    value={ineData.seccion}
+                    onChange={(e) => setIneData({ ...ineData, seccion: e.target.value })}
+                    className="input-field"
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                  <input
+                    type="text"
+                    placeholder="Vigencia"
+                    value={ineData.vigencia}
+                    onChange={(e) => setIneData({ ...ineData, vigencia: e.target.value })}
+                    className="input-field"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Sexo (H/M)"
+                    value={ineData.sexo}
+                    onChange={(e) => setIneData({ ...ineData, sexo: e.target.value.toUpperCase() })}
+                    className="input-field"
+                  />
+                </div>
+
+                <button
                   onClick={handleSaveManualIne}
-                  style={{ background: '#7e22ce', color: 'white', border: 'none', padding: '0.4rem', borderRadius: '0.375rem', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 600 }}
+                  style={{ background: '#7e22ce', color: 'white', border: 'none', padding: '0.5rem', borderRadius: '0.375rem', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 600, marginTop: '0.25rem' }}
                 >
                   Registrar Beneficiario
                 </button>
@@ -1049,7 +1149,7 @@ export default function App() {
                 <User size={18} style={{ color: '#7e22ce' }} /> Beneficiarios E Identificaciones INE ({ineList.length})
               </h3>
               <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.75rem', color: '#64748b' }}>
-                Expedientes de identificación validados por OCR o ingresados manualmente.
+                Expedientes completos de identificación validados por OCR o ingresados manualmente.
               </p>
             </div>
           </div>
@@ -1058,17 +1158,19 @@ export default function App() {
             <table className="custom-table">
               <thead>
                 <tr>
-                  <th>Nombre del Beneficiario</th>
-                  <th>CURP</th>
-                  <th>Clave de Elector</th>
-                  <th>Fecha de Registro</th>
+                  <th>Nombre</th>
+                  <th>Domicilio</th>
+                  <th>CURP / Clave</th>
+                  <th>Nacimiento / Reg.</th>
+                  <th>Sección / Vig. / Sexo</th>
+                  <th>Registro</th>
                   <th style={{ textAlign: 'center' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {ineList.length === 0 ? (
                   <tr>
-                    <td colSpan="5" style={{ textAlign: 'center', padding: '2rem', color: '#94a3b8' }}>
+                    <td colSpan="7" style={{ textAlign: 'center', padding: '2rem', color: '#94a3b8' }}>
                       No se han escaneado ni registrado identificaciones de INE.
                     </td>
                   </tr>
@@ -1076,9 +1178,20 @@ export default function App() {
                   ineList.map((item) => (
                     <tr key={item.id}>
                       <td style={{ fontWeight: 700, color: '#0f172a' }}>{item.nombreBeneficiario || 'N/A'}</td>
-                      <td style={{ fontFamily: 'monospace', color: '#2563eb' }}>{item.curp || 'N/A'}</td>
-                      <td style={{ fontFamily: 'monospace', color: '#475569' }}>{item.claveElector || 'N/A'}</td>
-                      <td style={{ fontSize: '0.7rem', color: '#64748b' }}>{item.fechaEscaneo || 'N/A'}</td>
+                      <td style={{ whiteSpace: 'pre-wrap', fontSize: '0.7rem', color: '#475569' }}>{item.domicilio || 'N/A'}</td>
+                      <td>
+                        <div style={{ fontFamily: 'monospace', color: '#2563eb', fontSize: '0.7rem' }}>{item.curp || 'N/A'}</div>
+                        <div style={{ fontFamily: 'monospace', color: '#64748b', fontSize: '0.65rem' }}>{item.claveElector || 'N/A'}</div>
+                      </td>
+                      <td style={{ fontSize: '0.7rem' }}>
+                        <div>Nac: {item.fechaNacimiento || 'N/A'}</div>
+                        <div>Reg: {item.anioRegistro || 'N/A'}</div>
+                      </td>
+                      <td style={{ fontSize: '0.7rem' }}>
+                        <div>Sec: {item.seccion || 'N/A'} | Sexo: {item.sexo || 'N/A'}</div>
+                        <div>Vig: {item.vigencia || 'N/A'}</div>
+                      </td>
+                      <td style={{ fontSize: '0.65rem', color: '#64748b' }}>{item.fechaEscaneo || 'N/A'}</td>
                       <td style={{ textAlign: 'center' }}>
                         <button className="action-btn delete" onClick={() => handleDeleteIne(item.id)} title="Eliminar INE">
                           <Trash2 size={15} />
@@ -1106,9 +1219,9 @@ export default function App() {
 
             <div className="search-box">
               <Search size={16} className="search-icon" />
-              <input 
-                type="text" 
-                placeholder="Filtrar por emisor, RFC o concepto..." 
+              <input
+                type="text"
+                placeholder="Filtrar por emisor, RFC o concepto..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="search-input"
@@ -1139,53 +1252,37 @@ export default function App() {
                     </td>
                   </tr>
                 ) : (
-                  filteredRecords.map((record) => {
-                    const listaConceptos = getConceptosLista(record);
-                    return (
-                      <tr key={record.id}>
-                        <td style={{ fontFamily: 'monospace', color: '#2563eb', fontWeight: 600 }}>{record.folio}</td>
-                        <td style={{ fontSize: '0.7rem', color: '#475569', whiteSpace: 'nowrap' }}>
-                          <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                            <Calendar size={12} style={{ color: '#2563eb' }} /> {(record.fechaEmision || record.fecha) ? new Date(record.fechaEmision || record.fecha).toLocaleDateString('es-MX') : 'S/F'}
-                          </span>
-                        </td>
-                        <td style={{ fontSize: '0.7rem', color: '#0284c7', whiteSpace: 'nowrap' }}>
-                          <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                            <Clock size={12} /> {record.fechaExtraccion || record.fechaCarga || 'N/A'}
-                          </span>
-                        </td>
-                        <td style={{ fontFamily: 'monospace' }}>{record.emisorRfc}</td>
-                        <td style={{ fontWeight: 600, color: '#0f172a' }}>{record.emisorNombre}</td>
-                        <td>
-                          <div className="conceptos-list-box">
-                            {listaConceptos.length > 1 && (
-                              <span className="concepto-badge-count">
-                                {listaConceptos.length} conceptos incluidos
-                              </span>
-                            )}
-                            {listaConceptos.map((conceptoItem, idx) => (
-                              <div key={idx} className="concepto-item-line">
-                                {listaConceptos.length > 1 && !/^\d+\./.test(conceptoItem)
-                                  ? `${idx + 1}. ${conceptoItem}`
-                                  : conceptoItem}
-                              </div>
-                            ))}
-                          </div>
-                        </td>
-                        <td style={{ fontFamily: 'monospace', color: '#059669', fontWeight: 700, textAlign: 'right', fontSize: '0.85rem', whiteSpace: 'nowrap' }}>
-                          ${record.total.toFixed(2)}
-                        </td>
-                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
-                          <button className="action-btn edit" onClick={() => setEditingRecord({...record})} title="Editar registro">
-                            <Edit3 size={15} />
-                          </button>
-                          <button className="action-btn delete" onClick={() => handleDeleteRecord(record.id)} title="Eliminar registro">
-                            <Trash2 size={15} />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })
+                  filteredRecords.map((record) => (
+                    <tr key={record.id}>
+                      <td style={{ fontFamily: 'monospace', color: '#2563eb', fontWeight: 600 }}>{record.folio}</td>
+                      <td style={{ fontSize: '0.7rem', color: '#475569', whiteSpace: 'nowrap' }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                          <Calendar size={12} style={{ color: '#2563eb' }} /> {(record.fechaEmision || record.fecha) ? new Date(record.fechaEmision || record.fecha).toLocaleDateString('es-MX') : 'S/F'}
+                        </span>
+                      </td>
+                      <td style={{ fontSize: '0.7rem', color: '#0284c7', whiteSpace: 'nowrap' }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                          <Clock size={12} /> {record.fechaExtraccion || record.fechaCarga || 'N/A'}
+                        </span>
+                      </td>
+                      <td style={{ fontFamily: 'monospace' }}>{record.emisorRfc}</td>
+                      <td style={{ fontWeight: 600, color: '#0f172a' }}>{record.emisorNombre}</td>
+                      <td style={{ maxWidth: '220px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#64748b' }}>
+                        {record.concepto}
+                      </td>
+                      <td style={{ fontFamily: 'monospace', color: '#059669', fontWeight: 700, textAlign: 'right', fontSize: '0.85rem' }}>
+                        ${record.total.toFixed(2)}
+                      </td>
+                      <td style={{ textAlign: 'center' }}>
+                        <button className="action-btn edit" onClick={() => setEditingRecord({ ...record })} title="Editar registro">
+                          <Edit3 size={15} />
+                        </button>
+                        <button className="action-btn delete" onClick={() => handleDeleteRecord(record.id)} title="Eliminar registro">
+                          <Trash2 size={15} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
@@ -1231,8 +1328,8 @@ export default function App() {
                     const isSelected = selectedDayDetails === dayNum;
 
                     return (
-                      <div 
-                        key={`day-${dayNum}`} 
+                      <div
+                        key={`day-${dayNum}`}
                         className={`calendar-day-cell ${hasData ? 'active-has-data' : ''} ${isSelected ? 'selected-day' : ''}`}
                         onClick={() => hasData ? setSelectedDayDetails(dayNum) : null}
                         style={{ cursor: hasData ? 'pointer' : 'default', opacity: hasData ? 1 : 0.4 }}
@@ -1302,86 +1399,79 @@ export default function App() {
               <h3 style={{ margin: 0, fontSize: '1.1rem', color: '#0f172a' }}>Editar Comprobante XML</h3>
               <button onClick={() => setEditingRecord(null)} className="action-btn"><X size={18} /></button>
             </div>
-            
+
             <form onSubmit={handleSaveEdit} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
                 <div>
                   <label style={{ fontSize: '0.7rem', color: '#64748b' }}>Folio:</label>
-                  <input 
-                    type="text" 
-                    value={editingRecord.folio} 
-                    onChange={(e) => setEditingRecord({...editingRecord, folio: e.target.value})} 
-                    className="input-field" 
+                  <input
+                    type="text"
+                    value={editingRecord.folio}
+                    onChange={(e) => setEditingRecord({ ...editingRecord, folio: e.target.value })}
+                    className="input-field"
                   />
                 </div>
                 <div>
                   <label style={{ fontSize: '0.7rem', color: '#64748b' }}>Fecha de Emisión:</label>
-                  <input 
-                    type="text" 
-                    value={editingRecord.fechaEmision || editingRecord.fecha} 
-                    onChange={(e) => setEditingRecord({...editingRecord, fechaEmision: e.target.value, fecha: e.target.value})} 
-                    className="input-field" 
+                  <input
+                    type="text"
+                    value={editingRecord.fechaEmision || editingRecord.fecha}
+                    onChange={(e) => setEditingRecord({ ...editingRecord, fechaEmision: e.target.value, fecha: e.target.value })}
+                    className="input-field"
                   />
                 </div>
               </div>
 
               <div>
                 <label style={{ fontSize: '0.7rem', color: '#64748b' }}>RFC Emisor:</label>
-                <input 
-                  type="text" 
-                  value={editingRecord.emisorRfc} 
-                  onChange={(e) => setEditingRecord({...editingRecord, emisorRfc: e.target.value})} 
-                  className="input-field" 
+                <input
+                  type="text"
+                  value={editingRecord.emisorRfc}
+                  onChange={(e) => setEditingRecord({ ...editingRecord, emisorRfc: e.target.value })}
+                  className="input-field"
                 />
               </div>
 
               <div>
                 <label style={{ fontSize: '0.7rem', color: '#64748b' }}>Nombre / Razón Social Emisor:</label>
-                <input 
-                  type="text" 
-                  value={editingRecord.emisorNombre} 
-                  onChange={(e) => setEditingRecord({...editingRecord, emisorNombre: e.target.value})} 
-                  className="input-field" 
+                <input
+                  type="text"
+                  value={editingRecord.emisorNombre}
+                  onChange={(e) => setEditingRecord({ ...editingRecord, emisorNombre: e.target.value })}
+                  className="input-field"
                 />
               </div>
 
               <div>
-                <label style={{ fontSize: '0.7rem', color: '#64748b' }}>Conceptos del Gasto (separados por " | "):</label>
-                <textarea 
-                  rows="4"
-                  value={editingRecord.concepto} 
-                  onChange={(e) => {
-                    const nuevoTexto = e.target.value;
-                    setEditingRecord({
-                      ...editingRecord,
-                      concepto: nuevoTexto,
-                      conceptosDetalle: nuevoTexto.split(' | ').map(desc => ({ descripcion: desc.trim() })).filter(c => c.descripcion)
-                    });
-                  }} 
-                  className="input-field" 
-                  style={{ resize: 'vertical' }}
+                <label style={{ fontSize: '0.7rem', color: '#64748b' }}>Concepto del Gasto:</label>
+                <textarea
+                  rows="3"
+                  value={editingRecord.concepto}
+                  onChange={(e) => setEditingRecord({ ...editingRecord, concepto: e.target.value })}
+                  className="input-field"
+                  style={{ resize: 'none' }}
                 />
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
                 <div>
                   <label style={{ fontSize: '0.7rem', color: '#64748b' }}>Subtotal ($):</label>
-                  <input 
-                    type="number" 
+                  <input
+                    type="number"
                     step="0.01"
-                    value={editingRecord.subtotal} 
-                    onChange={(e) => setEditingRecord({...editingRecord, subtotal: parseFloat(e.target.value) || 0})} 
-                    className="input-field" 
+                    value={editingRecord.subtotal}
+                    onChange={(e) => setEditingRecord({ ...editingRecord, subtotal: parseFloat(e.target.value) || 0 })}
+                    className="input-field"
                   />
                 </div>
                 <div>
                   <label style={{ fontSize: '0.7rem', color: '#64748b' }}>Total ($):</label>
-                  <input 
-                    type="number" 
+                  <input
+                    type="number"
                     step="0.01"
-                    value={editingRecord.total} 
-                    onChange={(e) => setEditingRecord({...editingRecord, total: parseFloat(e.target.value) || 0})} 
-                    className="input-field" 
+                    value={editingRecord.total}
+                    onChange={(e) => setEditingRecord({ ...editingRecord, total: parseFloat(e.target.value) || 0 })}
+                    className="input-field"
                   />
                 </div>
               </div>
@@ -1416,11 +1506,11 @@ export default function App() {
 
             <div style={{ marginBottom: '1rem' }}>
               <label className={`radio-option ${exportOption === 'all' ? 'selected' : ''}`}>
-                <input 
-                  type="radio" 
-                  name="exportType" 
-                  checked={exportOption === 'all'} 
-                  onChange={() => setExportOption('all')} 
+                <input
+                  type="radio"
+                  name="exportType"
+                  checked={exportOption === 'all'}
+                  onChange={() => setExportOption('all')}
                 />
                 <div>
                   <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#0f172a' }}>Todos los XML ({xmlRecords.length})</div>
@@ -1429,11 +1519,11 @@ export default function App() {
               </label>
 
               <label className={`radio-option ${exportOption === 'filtered' ? 'selected' : ''}`}>
-                <input 
-                  type="radio" 
-                  name="exportType" 
-                  checked={exportOption === 'filtered'} 
-                  onChange={() => setExportOption('filtered')} 
+                <input
+                  type="radio"
+                  name="exportType"
+                  checked={exportOption === 'filtered'}
+                  onChange={() => setExportOption('filtered')}
                 />
                 <div>
                   <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#0f172a' }}>Facturas Filtradas Actuales ({filteredRecords.length})</div>
@@ -1442,11 +1532,11 @@ export default function App() {
               </label>
 
               <label className={`radio-option ${exportOption === 'amountRange' ? 'selected' : ''}`}>
-                <input 
-                  type="radio" 
-                  name="exportType" 
-                  checked={exportOption === 'amountRange'} 
-                  onChange={() => setExportOption('amountRange')} 
+                <input
+                  type="radio"
+                  name="exportType"
+                  checked={exportOption === 'amountRange'}
+                  onChange={() => setExportOption('amountRange')}
                 />
                 <div>
                   <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#0f172a' }}>Filtrar por Rango de Montos ($)</div>
@@ -1459,22 +1549,22 @@ export default function App() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '1.25rem', padding: '0.75rem', background: '#f8fafc', borderRadius: '0.5rem', border: '1px solid #e2e8f0' }}>
                 <div>
                   <label style={{ fontSize: '0.65rem', color: '#64748b' }}>Monto Mínimo ($):</label>
-                  <input 
-                    type="number" 
-                    placeholder="0.00" 
-                    value={minAmount} 
-                    onChange={(e) => setMinAmount(e.target.value)} 
-                    className="input-field" 
+                  <input
+                    type="number"
+                    placeholder="0.00"
+                    value={minAmount}
+                    onChange={(e) => setMinAmount(e.target.value)}
+                    className="input-field"
                   />
                 </div>
                 <div>
                   <label style={{ fontSize: '0.65rem', color: '#64748b' }}>Monto Máximo ($):</label>
-                  <input 
-                    type="number" 
-                    placeholder="Sin límite" 
-                    value={maxAmount} 
-                    onChange={(e) => setMaxAmount(e.target.value)} 
-                    className="input-field" 
+                  <input
+                    type="number"
+                    placeholder="Sin límite"
+                    value={maxAmount}
+                    onChange={(e) => setMaxAmount(e.target.value)}
+                    className="input-field"
                   />
                 </div>
               </div>
