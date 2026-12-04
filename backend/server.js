@@ -7,6 +7,7 @@ const xml2js = require('xml2js');
 const Tesseract = require('tesseract.js');
 const sharp = require('sharp');
 const fs = require('fs');
+const crypto = require('crypto');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -14,6 +15,58 @@ const PORT = process.env.PORT || 5000;
 app.use(cors());
 app.use(express.json({ limit: '100mb' }));
 app.use(express.urlencoded({ limit: '100mb', extended: true }));
+
+// ==========================================================
+// ACCESO LOCAL RÁPIDO (1-2 OPERADORES EN SITIO)
+// ==========================================================
+
+const LOCAL_USERS = [
+  {
+    username: process.env.USER1_NAME || 'admin',
+    password: process.env.USER1_PASS || 'admin2026'
+  }
+];
+
+const activeSessions = new Set();
+
+app.post('/api/login', (req, res) => {
+  const { username, password } = req.body || {};
+  const normalizedUser = String(username || '').trim().toLowerCase();
+
+  const user = LOCAL_USERS.find(
+    (u) => u.username.toLowerCase() === normalizedUser && u.password === password
+  );
+
+  if (!user) {
+    return res.status(401).json({
+      success: false,
+      error: 'Usuario o contraseña incorrectos.'
+    });
+  }
+
+  const token = crypto.randomBytes(24).toString('hex');
+  activeSessions.add(token);
+
+  return res.json({
+    success: true,
+    token,
+    username: user.username
+  });
+});
+
+function requireLocalAuth(req, res, next) {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+
+  if (!token || !activeSessions.has(token)) {
+    return res.status(401).json({
+      success: false,
+      error: 'Sesión local no válida o expirada. Inicia sesión nuevamente.'
+    });
+  }
+
+  return next();
+}
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -36,7 +89,7 @@ const upload = multer({
 });
 
 // RUTA 1: Extracción de XML (CFDI 4.0) Masiva con soporte completo para múltiples conceptos
-app.post('/api/xml/parse', upload.array('xmlFiles'), async (req, res) => {
+app.post('/api/xml/parse', requireLocalAuth, upload.array('xmlFiles'), async (req, res) => {
   try {
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({ error: 'No se recibieron archivos XML válidos.' });
@@ -2515,6 +2568,7 @@ function ineCrossValidate(data) {
 
 app.post(
   '/api/ine/scan',
+  requireLocalAuth,
   upload.single('ineImage'),
   async (req, res) => {
 

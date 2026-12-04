@@ -15,6 +15,13 @@ export default function App() {
     return saved ? JSON.parse(saved) : [];
   });
 
+  const [authToken, setAuthToken] = useState(() => sessionStorage.getItem('authToken') || '');
+  const [currentUser, setCurrentUser] = useState(() => sessionStorage.getItem('currentUser') || '');
+  const [loginUser, setLoginUser] = useState('');
+  const [loginPass, setLoginPass] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
+
   const [ineData, setIneData] = useState(() => {
     const saved = localStorage.getItem('ineData');
     return saved ? JSON.parse(saved) : {
@@ -66,6 +73,44 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('ineList', JSON.stringify(ineList));
   }, [ineList]);
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    setLoggingIn(true);
+
+    try {
+      const response = await fetch('http://localhost:5000/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: loginUser, password: loginPass })
+      });
+      const data = await response.json();
+
+      if (data.success && data.token) {
+        sessionStorage.setItem('authToken', data.token);
+        sessionStorage.setItem('currentUser', data.username);
+        setAuthToken(data.token);
+        setCurrentUser(data.username);
+      } else {
+        setLoginError(data.error || 'Usuario o contraseña incorrectos.');
+      }
+    } catch {
+      setLoginError('No se pudo conectar con el servidor local.');
+    } finally {
+      setLoggingIn(false);
+    }
+  };
+
+  const handleLogout = () => {
+    sessionStorage.removeItem('authToken');
+    sessionStorage.removeItem('currentUser');
+    setAuthToken('');
+    setCurrentUser('');
+    setLoginUser('');
+    setLoginPass('');
+    setLoginError('');
+  };
 
   // Función para reiniciar sesión
   const handleClearSession = () => {
@@ -136,8 +181,17 @@ export default function App() {
 
       const response = await fetch('http://localhost:5000/api/xml/parse', {
         method: 'POST',
+        headers: {
+          Authorization: `Bearer ${authToken}`
+        },
         body: formData,
       });
+
+      if (response.status === 401) {
+        handleLogout();
+        alert('Tu sesión local expiró. Vuelve a iniciar sesión.');
+        return;
+      }
 
       const result = await response.json();
       if (result.success) {
@@ -172,8 +226,18 @@ export default function App() {
     try {
       const response = await fetch('http://localhost:5000/api/ine/scan', {
         method: 'POST',
+        headers: {
+          Authorization: `Bearer ${authToken}`
+        },
         body: formData,
       });
+
+      if (response.status === 401) {
+        handleLogout();
+        alert('Tu sesión local expiró. Vuelve a iniciar sesión.');
+        return;
+      }
+
       const result = await response.json();
 
       // --- IMPRESIÓN EN LA CONSOLA DEL NAVEGADOR PARA AUDITORÍA ---
@@ -408,6 +472,115 @@ export default function App() {
       (ineData.nombreBeneficiario && ineData.nombreBeneficiario.toLowerCase().includes(term))
     );
   });
+
+  if (!authToken) {
+    return (
+      <div style={{
+        minHeight: '100vh',
+        backgroundColor: '#f8fafc',
+        color: '#1e293b',
+        fontFamily: "'Inter', system-ui, -apple-system, sans-serif",
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '1rem'
+      }}>
+        <form
+          onSubmit={handleLogin}
+          style={{
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            borderRadius: '0.75rem',
+            padding: '2rem',
+            width: '100%',
+            maxWidth: '380px',
+            boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.08)'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem' }}>
+            <div style={{
+              background: '#eff6ff',
+              border: '1px solid #bfdbfe',
+              padding: '0.625rem',
+              borderRadius: '0.75rem',
+              color: '#2563eb',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
+              <ShieldCheck size={24} />
+            </div>
+            <div>
+              <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
+                ACCESO AL SISTEMA
+              </h2>
+              <p style={{ margin: '0.15rem 0 0 0', fontSize: '0.72rem', color: '#64748b' }}>
+                Uso local — Control CFDI & INE
+              </p>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            <input
+              type="text"
+              placeholder="Usuario"
+              value={loginUser}
+              onChange={(e) => setLoginUser(e.target.value)}
+              required
+              autoFocus
+              style={{
+                width: '100%',
+                padding: '0.6rem 0.75rem',
+                borderRadius: '0.5rem',
+                border: '1px solid #cbd5e1',
+                fontSize: '0.85rem',
+                boxSizing: 'border-box'
+              }}
+            />
+            <input
+              type="password"
+              placeholder="Contraseña"
+              value={loginPass}
+              onChange={(e) => setLoginPass(e.target.value)}
+              required
+              style={{
+                width: '100%',
+                padding: '0.6rem 0.75rem',
+                borderRadius: '0.5rem',
+                border: '1px solid #cbd5e1',
+                fontSize: '0.85rem',
+                boxSizing: 'border-box'
+              }}
+            />
+
+            {loginError && (
+              <span style={{ fontSize: '0.75rem', color: '#dc2626', fontWeight: 600 }}>
+                {loginError}
+              </span>
+            )}
+
+            <button
+              type="submit"
+              disabled={loggingIn}
+              style={{
+                background: '#2563eb',
+                color: '#ffffff',
+                border: 'none',
+                padding: '0.65rem',
+                borderRadius: '0.5rem',
+                fontWeight: 600,
+                fontSize: '0.85rem',
+                cursor: 'pointer',
+                marginTop: '0.25rem'
+              }}
+            >
+              {loggingIn ? 'Verificando...' : 'Ingresar'}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="app-viewport">
@@ -933,6 +1106,24 @@ export default function App() {
             <button onClick={() => setShowExportModal(true)} className="btn-excel">
               <FileSpreadsheet size={18} />
               Exportar Reporte Excel (.xlsx)
+            </button>
+            {currentUser && (
+              <span style={{ fontSize: '0.75rem', color: '#475569', fontWeight: 600 }}>
+                Operador: {currentUser}
+              </span>
+            )}
+            {(xmlRecords.length > 0 || ineList.length > 0 || ineData.curp || ineData.claveElector) && (
+              <button onClick={handleClearSession} className="btn-clear" title="Reiniciar Sesión">
+                <RotateCcw size={16} />
+                Limpiar Datos
+              </button>
+            )}
+            <button onClick={() => setShowExportModal(true)} className="btn-excel">
+              <FileSpreadsheet size={18} />
+              Exportar Reporte Excel (.xlsx)
+            </button>
+            <button onClick={handleLogout} className="btn-clear" title="Cerrar sesión">
+              Salir
             </button>
           </div>
         </div>
