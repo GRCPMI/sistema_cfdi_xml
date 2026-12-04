@@ -1097,12 +1097,6 @@ export default function App() {
             </div>
           </div>
           <div className="header-actions">
-            {(xmlRecords.length > 0 || ineList.length > 0 || ineData.curp || ineData.claveElector) && (
-              <button onClick={handleClearSession} className="btn-clear" title="Reiniciar Sesión">
-                <RotateCcw size={16} />
-                Limpiar Datos
-              </button>
-            )}
             {currentUser && (
               <span style={{ fontSize: '0.75rem', color: '#475569', fontWeight: 600 }}>
                 Operador: {currentUser}
