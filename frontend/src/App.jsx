@@ -1103,10 +1103,6 @@ export default function App() {
                 Limpiar Datos
               </button>
             )}
-            <button onClick={() => setShowExportModal(true)} className="btn-excel">
-              <FileSpreadsheet size={18} />
-              Exportar Reporte Excel (.xlsx)
-            </button>
             {currentUser && (
               <span style={{ fontSize: '0.75rem', color: '#475569', fontWeight: 600 }}>
                 Operador: {currentUser}
